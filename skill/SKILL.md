@@ -11,7 +11,7 @@ description: |
   "apply the chameleon theme", "themable HTML artifact", "Chameleon", "html-chameleon",
   "empty themable HTML", "blank chameleon file".
 user-invocable: true
-arguments: "[generate|convert|null] <optional-file-path-or-output-dir>"
+argument-hint: "[generate|convert|null] <optional-file-path-or-output-dir>"
 ---
 
 # Chameleon Skill
@@ -42,7 +42,7 @@ translate every decision into Chameleon variables and classes.
 soft tints via `color-mix`) into a copy-pasteable reference implementation. Use
 it as the default starting point.
 
-## Two modes
+## Three modes
 
 ### Mode 1: `generate` — new HTML
 
