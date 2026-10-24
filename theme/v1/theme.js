@@ -215,9 +215,235 @@
     initPersistentTabs();
   }
 
+  // --- Copy boxes (opt-in) --------------------------------------------------
+  // Opt in with <div class="copybox">…</div> around text the reader pastes
+  // somewhere else (an application form, a registry, an email). Every box that
+  // has no .copy-btn of its own gets one, and the button copies the box as
+  // plain text laid out the way the page reads:
+  //   - a blank line between paragraphs; one newline after a heading (h1–h6,
+  //     dt, summary, .lead-line, or a line that is only 【…】) and between list
+  //     lines (li, .li, or a line starting with ・ • ◦ or ①–⑳), including the
+  //     paragraph that introduces the list; an empty <p></p> keeps a blank line
+  //   - list items carry the marker the page shows (・ on a Japanese page, "- "
+  //     elsewhere, "1. " in an ol; none when the list hides its markers); table
+  //     rows become "a | b", one row per line
+  //   - data-copy-mode="lines" on the box: one newline everywhere, and a blank
+  //     line only for each empty <p></p> (for Word, spreadsheet cells, slides)
+  // A line break in the HTML source becomes nothing next to CJK text (no stray
+  // space inside a Japanese sentence) and one space between Latin words; under
+  // white-space: pre-wrap (and the other preserving values) it stays a line
+  // break, and a <br> at the end of a source line counts once with it.
+  // .no-copy, [hidden], form controls and the button itself are left
+  // out. innerText is not used: it puts a blank line between every two <p>, so
+  // also right after a heading line and between list lines, and a detached
+  // clone returns the raw source.
+  var COPY_BLOCK = /^(ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|CAPTION|DD|DETAILS|DIV|DL|DT|FIELDSET|FIGCAPTION|FIGURE|FOOTER|FORM|H[1-6]|HEADER|HGROUP|LEGEND|LI|MAIN|NAV|OL|P|PRE|SECTION|SUMMARY|TABLE|TBODY|TFOOT|THEAD|TR|UL)$/;
+  var COPY_HEAD = /^(H[1-6]|DT|SUMMARY|LEGEND|CAPTION)$/;
+  var COPY_IGNORED = /^(BUTTON|INPUT|NOSCRIPT|SCRIPT|SELECT|STYLE|SVG|TEMPLATE|TEXTAREA)$/i;
+  var CJK = /[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]/;
+  var HEAD_LINE = /^\u3010[^\u3011\n]*\u3011$/;
+  var LIST_LINE = /^([\u30fb\u2022\u25e6]|[\u2460-\u2473])/;
+  var KEEPS_BREAKS = /^(pre|pre-wrap|pre-line|break-spaces)$/;
+  var SOURCE_BREAK = /\u0002+/g;  // a source line break, resolved once the block is joined
+  // A <br> is \u0003 until then, so a source line break right after it can be told apart.
+  var COPY_ICON =
+    '<svg class="ic-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<rect x="9" y="9" width="11" height="11" rx="2"></rect>' +
+    '<path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg>' +
+    '<svg class="ic-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M20 6 9 17l-5-5"></path></svg>';
+
+  function copySkipped(n) {
+    return COPY_IGNORED.test(n.tagName) || n.hidden === true ||
+      !!(n.classList && (n.classList.contains('copy-btn') || n.classList.contains('no-copy')));
+  }
+
+  function keepsBreaks(el) {
+    return !!(el && el.nodeType === 1 && window.getComputedStyle &&
+      KEEPS_BREAKS.test(window.getComputedStyle(el).whiteSpace));
+  }
+
+  function copyInline(n, pre) {
+    if (n.nodeType === 3) {
+      return pre ? n.nodeValue.replace(/\r\n?/g, '\n') : n.nodeValue.replace(/[ \t\r]*\n[ \t\r\n]*/g, '\u0002');
+    }
+    if (n.nodeType !== 1 || copySkipped(n)) return '';
+    if (n.tagName === 'BR') return '\u0003';
+    var inner = keepsBreaks(n), out = '';
+    for (var c = n.firstChild; c; c = c.nextSibling) out += copyInline(c, inner);
+    return out;
+  }
+
+  // Trims ASCII spaces only, so an ideographic-space indent (U+3000) survives.
+  function copyClean(s) {
+    return s.replace(/\u0003[ \t]*\n/g, '\n').replace(SOURCE_BREAK, function (m, off, str) {
+      return (CJK.test(str.charAt(off - 1)) || CJK.test(str.charAt(off + m.length))) ? '' : ' ';
+    }).replace(/\u0003/g, '\n')
+      .replace(/\u00a0/g, ' ').replace(/[ \t]+/g, ' ')
+      .replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n')
+      .replace(/^[ \n]+|[ \n]+$/g, '');
+  }
+
+  function copyKind(text) {
+    if (HEAD_LINE.test(text)) return 'head';
+    if (LIST_LINE.test(text)) return 'li';
+    return 'p';
+  }
+
+  // The marker the page shows: ・ (ja) or "- " for ul, the number for ol.
+  function listMarker(li) {
+    var cs = window.getComputedStyle ? window.getComputedStyle(li) : null;
+    if (!cs || cs.display !== 'list-item' || cs.listStyleType === 'none') return '';
+    var list = li.parentNode;
+    if (list && list.tagName === 'OL') {
+      var n = list.start || 1;
+      for (var s = li.previousElementSibling; s; s = s.previousElementSibling) if (s.tagName === 'LI') n++;
+      return n + '. ';
+    }
+    return (document.documentElement.lang || '').toLowerCase().indexOf('ja') === 0 ? '\u30fb' : '- ';
+  }
+
+  // Flattens node into blocks of { kind: head | li | p | row | blank, text }.
+  // kind is the kind of the loose text directly inside node (null: by its text).
+  function collectCopyBlocks(node, blocks, kind) {
+    var buf = '', pre = keepsBreaks(node);
+    function flush() {
+      var t = copyClean(buf);
+      buf = '';
+      if (t) blocks.push({ kind: kind || copyKind(t), text: t });
+    }
+    for (var c = node.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType === 1 && copySkipped(c)) continue;
+      if (c.nodeType !== 1 || !COPY_BLOCK.test(c.tagName)) { buf += copyInline(c, pre); continue; }
+      flush();
+      var start = blocks.length;
+      if (c.tagName === 'TR') {
+        var cells = [];
+        for (var d = c.firstChild; d; d = d.nextSibling) {
+          if (d.nodeType !== 1 || copySkipped(d)) continue;
+          var inCell = [];
+          collectCopyBlocks(d, inCell, 'p');
+          cells.push(copyClean(inCell.map(function (b) { return b.text || ''; }).join('\u0002').replace(/\n+/g, '\u0002')));
+        }
+        blocks.push({ kind: 'row', text: cells.join(' | ') });
+        continue;
+      }
+      if (c.tagName === 'PRE') {
+        var code = c.textContent.replace(/\r\n?/g, '\n').replace(/^\n/, '').replace(/\n+$/, '');
+        if (code) blocks.push({ kind: 'p', text: code });
+        continue;
+      }
+      var own = (COPY_HEAD.test(c.tagName) || c.classList.contains('lead-line')) ? 'head'
+        : (c.tagName === 'LI' || c.classList.contains('li') || kind === 'li') ? 'li' : null;
+      collectCopyBlocks(c, blocks, own);
+      if (c.tagName === 'LI' && blocks.length > start && !LIST_LINE.test(blocks[start].text)) {
+        blocks[start].text = listMarker(c) + blocks[start].text;
+      }
+      if (c.tagName === 'P' && blocks.length === start) blocks.push({ kind: 'blank' });
+    }
+    flush();
+  }
+
+  function copySeparator(prev, cur) {
+    if (prev.kind === 'head') return '\n';
+    if (cur.kind === 'li' && (prev.kind === 'li' || prev.kind === 'p')) return '\n';
+    if (cur.kind === 'row' && prev.kind === 'row') return '\n';
+    return '\n\n';
+  }
+
+  // The plain text a copy button puts on the clipboard. mode 'lines' (or
+  // data-copy-mode="lines" on el) is the one-newline layout above.
+  function copyText(el, mode) {
+    if (!el) return '';
+    var lines = (mode || (el.getAttribute && el.getAttribute('data-copy-mode'))) === 'lines';
+    var blocks = [], out = '', prev = null, blanks = 0;
+    collectCopyBlocks(el, blocks, null);
+    for (var i = 0; i < blocks.length; i++) {
+      var b = blocks[i];
+      if (b.kind === 'blank') { if (prev) blanks++; continue; }
+      if (prev) {
+        if (blanks) out += lines ? new Array(blanks + 2).join('\n') : '\n\n';
+        else out += lines ? '\n' : copySeparator(prev, b);
+      }
+      out += b.text;
+      prev = b;
+      blanks = 0;
+    }
+    return out;
+  }
+
+  // Resolves once the text is on the clipboard. A page opened from file:// may
+  // refuse the async clipboard, so it falls back to a hidden textarea.
+  function copyToClipboard(text) {
+    function viaTextarea() {
+      return new Promise(function (resolve, reject) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        document.body.removeChild(ta);
+        if (ok) resolve(); else reject(new Error('copy failed'));
+      });
+    }
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).catch(viaTextarea);
+    }
+    return viaTextarea();
+  }
+
+  function copyLabels() {
+    var ja = (document.documentElement.lang || '').toLowerCase().indexOf('ja') === 0;
+    return ja
+      ? { idle: 'この欄をプレーンテキストでコピー', done: 'コピーしました', fail: 'コピーできませんでした。手動で選択してください' }
+      : { idle: 'Copy as plain text', done: 'Copied', fail: 'Could not copy. Select the text by hand.' };
+  }
+
+  function initCopyBoxes(scope) {
+    var root = scope || document;
+    var boxes = root.querySelectorAll('.copybox');
+    var label = copyLabels();
+    Array.prototype.forEach.call(boxes, function (box) {
+      // A box that already has a .copy-btn is wired by the page's own script.
+      if (box.__chCopyBound || box.querySelector('.copy-btn')) return;
+      box.__chCopyBound = true;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'copy-btn';
+      btn.innerHTML = COPY_ICON;
+      btn.title = label.idle;
+      btn.setAttribute('aria-label', label.idle);
+      btn.addEventListener('click', function () {
+        copyToClipboard(copyText(box)).then(function () {
+          btn.classList.add('done');
+          btn.title = label.done;
+          setTimeout(function () {
+            btn.classList.remove('done');
+            btn.title = label.idle;
+          }, 1400);
+        }, function () {
+          btn.title = label.fail;
+        });
+      });
+      box.appendChild(btn);
+    });
+  }
+  // After the page's own DOMContentLoaded handlers, so a page that wires its
+  // own buttons gets there first and its boxes are left alone.
+  function initCopyBoxesLater() { setTimeout(function () { initCopyBoxes(); }, 0); }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initCopyBoxesLater);
+  } else {
+    initCopyBoxesLater();
+  }
+
   // Public API.
   window.Chameleon = {
-    version: '1.5.0',
+    version: '1.6.0',
     presets: BUILTIN_THEMES.slice(),
     modes: VALID_MODES.slice(),
     styles: VALID_STYLES.slice(),
@@ -228,6 +454,11 @@
     // Re-scan for persistent .tabs[data-persist] groups (e.g. after injecting
     // tab markup dynamically). Idempotent — already-bound groups are skipped.
     persistTabs: initPersistentTabs,
+    // Copy boxes: re-scan after injecting .copybox markup (idempotent), read a
+    // box's plain text (mode 'lines' for spreadsheet cells), or copy any text.
+    copyBoxes: initCopyBoxes,
+    copyText: copyText,
+    copy: copyToClipboard,
     reset: function () {
       try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
       applyTheme(defaultTheme());

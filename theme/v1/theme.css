@@ -1283,10 +1283,58 @@ nav[data-toc] .toc-h3 > a { color: var(--text-muted); font-size: 0.93em; }
   [data-speech] { --speech-avatar-size: 2.6em; column-gap: 0.8em; }
 }
 
+/* --- Copy box: text the reader pastes elsewhere (forms, registries, mail) ---
+   <div class="copybox"><p class="lead-line">Heading</p><p>…</p><p class="li">・ item</p></div>
+   theme.js adds a .copy-btn (top-right of the box, not of the page) to every
+   .copybox without one, and copies the box as plain text: one newline after a
+   heading and between list lines, a blank line between other paragraphs.
+   data-copy-mode="lines" uses one newline everywhere (Word, spreadsheet cells,
+   slides); .no-copy content stays on the page but out of the copy. The inner spacing
+   sits in :where() so a page's own .copybox rules always win. */
+.copybox {
+  position: relative;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md, 8px);
+  padding: 1rem 2.75rem 1rem 1.125rem;
+  background: var(--canvas);
+  margin: 0 0 0.75rem;
+}
+:where(.copybox) > :where(p, ul, ol, h1, h2, h3, h4, h5, h6, blockquote, pre, table) { margin: 0 0 0.75em; }
+:where(.copybox) > :where(.li, .lead-line) { margin-bottom: 0.3em; }
+:where(.copybox) > :where(.li) { padding-left: 1em; text-indent: -1em; } /* wrapped "・ item" lines hang */
+:where(.copybox) > :where(:last-child, :has(+ .copy-btn:last-child)) { margin-bottom: 0; }
+.copy-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--surface);
+  color: var(--text-subtle);
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.copy-btn:hover { color: var(--primary); border-color: var(--primary); background: var(--surface-2); }
+.copy-btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 18%, transparent); outline-offset: 1px; }
+.copy-btn svg { width: 14px; height: 14px; display: block; }
+.copy-btn .ic-done { display: none; }
+.copy-btn.done { color: var(--success); border-color: var(--success); }
+.copy-btn.done .ic-copy { display: none; }
+.copy-btn.done .ic-done { display: block; }
+@media (max-width: 560px) {
+  .copybox { padding: 0.875rem 2.5rem 0.875rem 0.875rem; }
+}
+
 /* --- Print / PDF defaults (consumers can override per page) --- */
 @media print {
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } /* keep theme colors/tints */
-  .no-print { display: none !important; }
+  .no-print, .copy-btn { display: none !important; }
   .tab-list { display: none; }                                /* tabs: show all panels in print */
   .tab-panel { display: block !important; }
   details.fold > .fold-body { display: block !important; }    /* expand folded content so the PDF is complete */

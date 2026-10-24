@@ -373,10 +373,52 @@ paint; per-page, not part of the contract).
 </div>
 ```
 
+### Copy boxes — `.copybox` (theme.js adds the button)
+
+For text the reader **pastes somewhere else**: an application form's fields, a registry's
+boxes, an email body. Wrap each pasteable unit in `.copybox`. theme.js gives every box a copy
+button (top-right of the *box*, so it never meets the extension's palette) and copies the box
+as plain text laid out the way it reads. **Don't hand-write a copy script.** `innerText` and
+the usual "newline before and after every block" walker both put a blank line after a heading
+and between list lines, which the reader then deletes by hand in the form.
+
+| In the box | Copied as |
+| --- | --- |
+| `<p>` after `<p>` | a blank line between them |
+| heading: `<h1>`–`<h6>`, `<dt>`, `<summary>`, `<p class="lead-line">`, or a line that is only `【…】` | one newline after it |
+| list line: `<li>`, `<p class="li">`, or a line starting with `・` `•` `◦` `①`–`⑳` | one newline between the lines, and after the paragraph that introduces them |
+| `<ul>` / `<ol>` items | the marker the page shows (`・`, or `- ` on a non-Japanese page; `1.` `2.` …), none under `list-style: none` |
+| `<p></p>` / `<p><br></p>` | a deliberate blank line (e.g. right after a heading) |
+| `<br>` | a line break inside the paragraph |
+| table row | `a \| b`, one row per line |
+| `.no-copy`, `[hidden]`, form controls | left out (shown on the page, not copied) |
+
+A line break in the source becomes nothing next to Japanese text and one space between Latin
+words, so long source lines can be wrapped freely (under `white-space: pre-wrap` it stays a
+line break, and a `<br>` at the end of a source line counts once with it). For a box headed for **Word, a spreadsheet
+cell or a slide**, add `data-copy-mode="lines"`: one newline everywhere, and a blank line only
+for each empty `<p></p>`. Blank lines there become empty paragraphs to delete by hand.
+
+```html
+<div class="copybox">
+  <p class="lead-line">【着想】</p>
+  <p>夜、寝付けない日が週の半分以上ある。</p>
+  <p>理由は3つあります。</p>
+  <p class="li">・一つ目</p>
+  <p class="li">・二つ目</p>
+</div>
+<!-- copies as  【着想】⏎夜、…ある。⏎⏎理由は3つあります。⏎・一つ目⏎・二つ目 -->
+```
+
+A box that already contains a `.copy-btn` is left to the page's own script. After injecting
+boxes dynamically, call `Chameleon.copyBoxes()`. `Chameleon.copyText(box)` returns the text
+(e.g. for a character counter next to the box) and `Chameleon.copy(text)` puts any string on
+the clipboard. The button is hidden in print, and html-editor drops it on save.
+
 ## Print / PDF
 
 The v1 contract ships sensible `@media print` defaults: keeps theme colors/tints, hides
-`.no-print` and `.tab-list`, **expands all tab panels and folded `.fold` content** so the PDF
+`.no-print`, `.copy-btn` and `.tab-list`, **expands all tab panels and folded `.fold` content** so the PDF
 is complete, avoids mid-element page breaks on `.card` / `.stat-grid` / `.table` rows /
 `details.fold`, and sets 16mm page margins. Add page-specific `@media print` overrides only
 when you need them (e.g. to keep `没`/appendix folds *out* of the PDF, re-hide `.fold-body`).
@@ -551,6 +593,7 @@ contract paying for itself.
 - [ ] `<link>` and `<script>` for theme.css/js are in `<head>`, theme.js without `defer`.
 - [ ] `<html>` has both `data-theme` and `data-style` set (page-declared defaults — chosen to fit the artifact, or `light`/`default` when in doubt).
 - [ ] Custom `<style>` only contains layout/spacing/typography (no colors).
+- [ ] Text meant to be pasted elsewhere sits in `.copybox` (theme.js copies it); no hand-written copy script.
 - [ ] Body uses `bg-canvas` (or another `bg-*` variant).
 - [ ] At least one **eyebrow** label appears (mono uppercase) — or the page has a clear stylistic reason to omit it.
 - [ ] No glassmorphism, no purple/blue gradient bg, no `translateY(-Xpx)` hover lift. (See § Anti-patterns.)
