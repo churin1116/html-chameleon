@@ -42,6 +42,18 @@ translate every decision into Chameleon variables and classes.
 soft tints via `color-mix`) into a copy-pasteable reference implementation. Use
 it as the default starting point.
 
+## Never write inside the theme blocks
+
+`<style data-chameleon-theme>` and `<script data-chameleon-theme>` are the
+theme, not the page. html-editor's saves and `pnpm rebake` replace them whole
+with the newer theme, so any rule written into them disappears on the next
+save (or, since html-editor now refuses to drop them, freezes the file's theme
+until they're moved out). This applies in every mode and whenever you edit an
+existing Chameleon file: put page-specific CSS — including extending a theme
+feature, e.g. `.tabs` beyond the 8 tabs theme.css handles, which needs the
+`nth-of-type(9)` … rules for both the label and the panel — in the page's own
+`<style>` after the theme blocks.
+
 ## Three modes
 
 ### Mode 1: `generate` — new HTML
@@ -81,6 +93,18 @@ signal the Chrome extension uses to decide whether to activate on a page. theme.
 also marks the document via `data-chameleon` at runtime, but the meta tag is
 explicit, parses earlier, and survives even if theme.js is stripped or fails to
 load.
+
+**Reading documents get highlights by default.** For anything written to be
+read and understood — a report, research summary, guide, comparison, plan —
+mark the sentences that carry the conclusion with `<mark>` without being asked
+(about one per section). Rules and the CSS: `prompts/generate.md` § Highlight
+the takeaways.
+
+**Judgement matrices get a heatmap.** When a table crosses items with sources
+or options and every cell is a judgement from a short scale (written / partly /
+not written / unchecked, meets / partly / does not), color the cells instead of
+writing ○△×✓ — symbols in a dense grid are hard to scan. Rules and the CSS:
+`prompts/generate.md` § Heatmap tables.
 
 `data-theme` and `data-style` on `<html>` are the **page-declared defaults** —
 applied on first visit when the reader has no stored preference. Once the reader

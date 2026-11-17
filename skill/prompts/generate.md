@@ -44,7 +44,8 @@ from Google Fonts by `theme.css`); offline it falls back to the system sans.
    to the hosted copy.
 2. Read `<root>/theme/v1/theme.css` and `<root>/theme/v1/theme.js` and paste
    them verbatim into the `<style data-chameleon-theme>` /
-   `<script data-chameleon-theme>` blocks.
+   `<script data-chameleon-theme>` blocks. Nothing else goes in those blocks —
+   re-baking replaces them whole; page CSS goes in the page's own `<style>`.
 3. In the JS, escape any `</script` as `<\/script` (the header comment contains
    one) so the inline block doesn't terminate early.
 4. Stamp the version: `git -C "<root>" describe --tags --abbrev=7`, leading `v`
@@ -252,6 +253,106 @@ title color signals "de-emphasized"; the marker (▸/▾) and a short note ("没
 in the document and in the page's text for search.
 
 > Shipped in `theme/v1/theme.css` (v1, additive) — no inlining needed.
+
+## Highlight the takeaways — `<mark>` (reading documents, on by default)
+
+For documents people read to understand something — reports, research
+summaries, guides, comparisons, plans — **mark the sentences that carry the
+conclusion with `<mark>` by default**, even when the user doesn't ask. Someone
+who reads only the highlights should come away with the answer.
+
+- **What to mark**: a section's conclusion, a number that changes a decision,
+  a correction ("X is wrong; it is Y"). Mark a phrase or one sentence, never a
+  whole paragraph.
+- **How many**: about one per section, roughly 3–10 in a document. If
+  everything is highlighted, nothing is.
+- **`<mark>` is not `<strong>`**: `<strong>` stays for terms, labels and
+  figures inside a sentence; `<mark>` means "if you read only this". They can
+  nest (`<mark><strong>…</strong></mark>`) when the key sentence is already bold.
+- **Skip it** for app/site UI, forms, dashboards and email templates, where
+  highlights turn into noise.
+- The same rules apply when the user asks to add highlights to an existing
+  Chameleon document.
+
+`mark` is not styled by theme.css yet. Put this in the **page's own `<style>`**
+after the theme blocks (never inside `data-chameleon-theme`):
+
+```css
+mark { background: color-mix(in srgb, var(--warning) 30%, transparent); color: inherit; padding: 0 .15em; border-radius: 3px; }
+```
+
+## Heatmap tables — judgements as color (use when it fits)
+
+When a table crosses items with sources or options and **every cell is a
+judgement from a short scale** — e.g. a prior-art matrix (書かれている / 一部 /
+書かれていない / 確かめていない), a requirements check (満たす / 一部 / 満たさない),
+a feature comparison (対応 / 一部 / 非対応) — **color the cells by default
+instead of writing ○△×✓ symbols**. In a dense grid the eye finds color far
+faster than glyphs.
+
+- **No symbols in the cells.** The color carries the judgement. A short note
+  (a few words: 「ESSを毎週」「窓口」) may stay in the cell.
+- **Only the "unknown" cell keeps a text mark (`？`).** Grey alone does not read
+  as "not checked".
+- **Pick the direction and say it.** Red = the end the reader must worry about
+  (e.g. someone else already disclosed it), green = room / fine, amber = partly,
+  grey = unknown. Put the reading in one sentence under the legend
+  (「赤いほど、ほかの人がすでに書いている。緑は、読んだ範囲では書かれていない。」).
+- **Legend in a borderless card** (`bg-surface-2 rounded-lg`, no border) right
+  below the sentence that says what the colors judge, with a swatch per level.
+- **Fixed columns.** `table-layout: fixed` with explicit widths for the label
+  columns, and let `td.k` wrap — otherwise long labels spill into the next
+  column. Turn off the uppercase `thead` for Japanese and product names.
+- **Wide grids print landscape** (`@page { size: A4 landscape; }` in the page's
+  `<style>`), and set `print-color-adjust: exact` so PDFs keep the colors.
+- **Skip it** for continuous numbers (use a real chart / sequential scale — the
+  `dataviz` skill), and for a handful of cells (just write the sentence).
+
+Not in theme.css yet. Put this in the **page's own `<style>`** after the theme
+blocks (never inside `data-chameleon-theme`):
+
+```css
+.table.heat { table-layout: fixed; width: 100%; }
+.table.heat thead th { text-transform: none; letter-spacing: .02em; }
+.table.heat td.k { white-space: normal; }
+.heat-hi, .heat-mid, .heat-lo, .heat-unk { color: var(--text); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.heat-hi  { background: color-mix(in srgb, var(--danger) 30%, transparent); }
+.heat-mid { background: color-mix(in srgb, var(--warning) 30%, transparent); }
+.heat-lo  { background: color-mix(in srgb, var(--success) 22%, transparent); }
+.heat-unk { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text-muted); }
+.table.heat td.heat-hi, .table.heat td.heat-mid, .table.heat td.heat-lo, .table.heat td.heat-unk {
+  border-bottom: 3px solid var(--canvas); border-left: 3px solid var(--canvas);
+  vertical-align: middle; font-size: 11.5px; line-height: 1.5;
+}
+.heat-legend { padding: 12px 18px; margin: 10px 0 20px; break-inside: avoid; }
+.heat-legend .sw { display: inline-block; min-width: 34px; height: 20px; line-height: 20px; text-align: center;
+  border-radius: 4px; margin-right: 8px; vertical-align: -4px; font-weight: 600; }
+.heat-legend > span { display: inline-block; margin: 4px 22px 4px 0; font-size: 14px; }
+```
+```html
+<p class="small">表の色は、ほかの人の論文・特許について付けた判定です。</p>
+<div class="heat-legend bg-surface-2 rounded-lg">
+  <p class="eyebrow">表の見方</p>
+  <span><span class="sw heat-hi"></span>書かれている</span>
+  <span><span class="sw heat-mid"></span>一部・形が違う</span>
+  <span><span class="sw heat-lo"></span>読んだ範囲では書かれていない</span>
+  <span><span class="sw heat-unk">？</span>確かめていない</span>
+  <p class="small">赤いほど、ほかの人がすでに書いている。緑は、読んだ範囲では書かれていない。</p>
+</div>
+<table class="table heat">
+  <thead><tr><th style="width:14%">要素</th><th style="width:24%">自分たちの中身</th><th>論文A 2018</th><th>特許B</th></tr></thead>
+  <tbody>
+    <tr><td class="k">入力：日誌</td><td>毎朝の睡眠日誌</td><td class="heat-hi"></td><td class="heat-mid">週1回だけ</td></tr>
+    <tr><td class="k">決める人</td><td>医師が承認・修正</td><td class="heat-lo"></td><td class="heat-unk">？</td></tr>
+  </tbody>
+</table>
+```
+
+Files the html-editor manages (`data-html-editor="1"`) rebuild their `<head>`
+on save and drop the page's own `<style>`, so a heatmap there loses its colors.
+Keep heatmap pages out of the editor, or first add these classes to the editor's
+page-class CSS (`PAGE_CLASSES_CSS` in `src/lib/html-template.ts` and
+`src/app/globals.css`).
 
 ## Structural patterns (shipped in the v1 contract)
 
@@ -594,6 +695,7 @@ contract paying for itself.
 - [ ] `<html>` has both `data-theme` and `data-style` set (page-declared defaults — chosen to fit the artifact, or `light`/`default` when in doubt).
 - [ ] Custom `<style>` only contains layout/spacing/typography (no colors).
 - [ ] Text meant to be pasted elsewhere sits in `.copybox` (theme.js copies it); no hand-written copy script.
+- [ ] Reading documents (report, summary, guide, comparison, plan): the takeaways are marked with `<mark>` (about one per section), and the `mark` rule is in the page's own `<style>` (theme variables only, no hex).
 - [ ] Body uses `bg-canvas` (or another `bg-*` variant).
 - [ ] At least one **eyebrow** label appears (mono uppercase) — or the page has a clear stylistic reason to omit it.
 - [ ] No glassmorphism, no purple/blue gradient bg, no `translateY(-Xpx)` hover lift. (See § Anti-patterns.)
