@@ -10,7 +10,7 @@ Full interactive spec: [docs/design.html](docs/design.html).
 | --- | --- |
 | `theme/v1/` | The contract. **`/v1/` paths are frozen forever**; breaking changes bump to `/v2/`. |
 | `skill/` | Claude Code Skill (`generate` / `convert` modes). **Symlinked from `~/.claude/skills/chameleon`** — edits propagate instantly. |
-| `extension/` | Chrome MV3. Detects Chameleon and injects a floating theme palette into the top-right of the page. |
+| `extension/` | Chrome MV3. Detects Chameleon and injects a floating theme palette into the top-right of the page. Also renders `.md` files as Chameleon pages (`md-viewer.js`; skips `marp: true`). |
 | `examples/` | Minimal demos consuming the contract via the hosted CSS. |
 | `docs/design.html` | Interactive spec / playground. |
 
@@ -41,6 +41,10 @@ If you add / rename / remove a signal, **update all of** these files in the same
 - **`skill/SKILL.md` frontmatter `name: chameleon` is load-bearing** — the global
   symlink (`~/.claude/skills/chameleon`) and slash invocation (`/chameleon`) both
   rely on it. Renaming requires re-creating the symlink.
+- **The Markdown entry stays first in `manifest.json` `content_scripts`.** `md-viewer.js`
+  must add `<meta name="chameleon">` before `content.js` runs detection on
+  `DOMContentLoaded`; listener order follows entry order. `vendor/` holds unmodified
+  library builds — update by replacing the file and its licence, never by editing.
 - **`.nojekyll` at repo root must stay** — bypasses Jekyll on GitHub Pages so binary
   assets and underscore-prefixed paths serve cleanly.
 

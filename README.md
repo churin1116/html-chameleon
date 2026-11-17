@@ -84,6 +84,8 @@ Natural language works too — "make this themable", "chameleon-ify this file". 
 
 The `extension/` directory is a working MV3 stub. Load it from `chrome://extensions` in dev mode (Web Store distribution comes later).
 
+It also renders Markdown: open a `.md` file in Chrome (local files need **Allow access to file URLs** on the extension) and it is shown as a themed Chameleon page, with the palette and the TOC sidebar. Marp decks (`marp: true`) are left alone.
+
 ## The contract
 
 23 CSS variables, semantic names. Themes implement only these — never pixels:
