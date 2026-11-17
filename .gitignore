@@ -38,3 +38,6 @@ build/
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+
+# local-only notes (not published)
+/local/
