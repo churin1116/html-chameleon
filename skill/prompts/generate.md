@@ -429,6 +429,11 @@ Group panels by **what the reader is looking for**, not by even size — and:
 - The page's main use is **Ctrl+F**, or other pages **deep-link into its sections** (`#anchor`).
   Hidden panels are `display:none`: browser find won't reach them and an `#anchor` into a
   collapsed panel won't reveal it. Check for inbound `page.html#…` links before tabbing.
+- The file is html-editor-managed (`<article … data-html-editor="1">`, e.g. a `/chameleon null`
+  file or a copy of one). The editor flows that body through TipTap, which drops the radios,
+  `nav`, `label` and `section` the tabs are built from — the tab bar disappears on open, and a
+  save writes the stripped body back. Either leave the tabs out, or drop the marker so the
+  editor opens the file as a hand-written page, where tabs work (2026-12-03).
 
 Printing is safe — the v1 `@media print` block expands every panel, so PDFs stay complete.
 
